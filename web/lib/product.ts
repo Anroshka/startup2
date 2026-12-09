@@ -231,15 +231,36 @@ export const demoJobs: Job[] = z
     },
   ])
   .map((job) => ({ ...job, source: "demo" as const }));
+const skillAliases: Record<string, string> = {
+  js: "javascript",
+  ts: "typescript",
+  "react.js": "react",
+  reactjs: "react",
+  "node.js": "nodejs",
+  "node js": "nodejs",
+  postgres: "postgresql",
+  "rest api": "rest",
+  "restful api": "rest",
+  k8s: "kubernetes",
+  "ci/cd": "cicd",
+  "ci cd": "cicd",
+};
+
+function normalizeSkill(value: string) {
+  const clean = value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+  return skillAliases[clean] || clean;
+}
+
 export function skillMatch(profile: Profile | null, job: Job) {
-  const known = (profile?.skills || "")
-    .toLocaleLowerCase()
-    .split(/[,;\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return job.skills.map((skill) => ({
+  const known = new Set((profile?.skills || "").split(/[,;\n]/).map(normalizeSkill));
+  const distinct = new Map<string, string>();
+  for (const skill of job.skills) {
+    const normalized = normalizeSkill(skill);
+    if (!distinct.has(normalized)) distinct.set(normalized, skill);
+  }
+  return Array.from(distinct, ([canonical, skill]) => ({
     skill,
-    matched: known.includes(skill.toLocaleLowerCase()),
+    matched: known.has(canonical),
   }));
 }
 export function score(profile: Profile | null, job: Job) {

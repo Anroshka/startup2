@@ -92,6 +92,11 @@ const normalized = hh.namespace.normalizeHhVacancy({
     responsibility: "Разработка интерфейсов",
   },
 });
+assert.deepEqual(Array.from(normalized.skills), []);
+assert.deepEqual(
+  Array.from(p.skillMatch({ ...p.demoProfile, skills: "JS,  PostgreSQL, Node.js" }, { ...normalized, skills: ["JavaScript", "Postgres", "NodeJS", "JS", "Java"] })).map((row) => row.matched),
+  [true, true, true, false],
+);
 assert.equal(normalized.id, "hh:123456");
 assert.equal(normalized.source, "hh");
 assert.equal(normalized.format, "Удалённо");

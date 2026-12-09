@@ -325,12 +325,15 @@ export default function Workspace({
       return;
     }
     if (!selected) return;
+    if (!window.confirm(
+      "Для генерации JobPilot передаст в OpenRouter навыки, сведения об опыте, фрагмент резюме и описание вакансии. Продолжить?"
+    )) return;
     setAiBusy(type);
     try {
       const response = await fetch("/api/ai", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, profile, job: selected }),
+        body: JSON.stringify({ type, profile, job: selected, consent: true }),
       });
       const body = (await response.json()) as {
         text?: string;

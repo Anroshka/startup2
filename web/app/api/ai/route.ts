@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { aiAnalysisSchema, jobSchema, profileSchema } from "@/lib/product";
-import { getCurrentUser } from "@/lib/supabase/server";
+import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 const requestSchema = z.object({
   type: z.enum(["analysis", "letter", "resume"]),
   profile: profileSchema,
+  consent: z.literal(true),
   job: jobSchema,
 });
 
@@ -83,7 +84,32 @@ export async function POST(request: Request) {
     if (!parsed.success)
       return reply({ error: parsed.error.issues[0].message }, 400);
     const { type, profile, job } = parsed.data;
-    const model = process.env.OPENROUTER_MODEL?.trim() || "openai/gpt-5.2";
+    const candidate = {
+      role: profile.role,
+      skills: profile.skills,
+      experience: profile.experience,
+      resume: profile.resume
+        .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[контакт удалён]")
+        .replace(/(?:\+\d|\d)[\d ()–-]{8,}\d/g, "[номер удалён]")
+        .slice(0, 3_000),
+    };
+    const vacancy = {
+      title: job.title,
+      skills: job.skills,
+      description: job.description.slice(0, 3_000),
+    };
+    const client = await createClient();
+    const { data: quota, error: quotaError } = await client.rpc("jobpilot_reserve_ai").single();
+    const reservation = z.object({
+      allowed: z.boolean(),
+      plan: z.enum(["free", "pro"]),
+      reason: z.string(),
+    }).safeParse(quota);
+    if (quotaError || !reservation.success)
+      return reply({ error: "Не удалось проверить лимит генераций." }, 503);
+    if (!reservation.data.allowed)
+      return reply({ error: "Лимит генераций на этот месяц исчерпан." }, 429);
+    const model = "openai/gpt-5.2";
     const payload: Record<string, unknown> = {
       model,
       temperature: type === "analysis" ? 0.2 : 0.45,
@@ -97,7 +123,7 @@ export async function POST(request: Request) {
         },
         {
           role: "user",
-          content: `${taskPrompt(type)}\n\nДАННЫЕ:\n${JSON.stringify({ profile, job })}`,
+          content: `${taskPrompt(type)}\n\nДАННЫЕ:\n${JSON.stringify({ profile: candidate, job: vacancy })}`,
         },
       ],
     };
@@ -148,6 +174,8 @@ export async function POST(request: Request) {
           .min(1),
         usage: z
           .object({
+            prompt_tokens: z.number().optional(),
+            completion_tokens: z.number().optional(),
             total_tokens: z.number().optional(),
             cost: z.number().optional(),
           })
@@ -163,13 +191,13 @@ export async function POST(request: Request) {
         generatedAt: new Date().toISOString(),
         model: body.model || model,
       });
-      return reply({ analysis, usage: body.usage || null });
+      return reply({ analysis, usage: body.usage || null, plan: reservation.data.plan });
     }
     const limit = type === "letter" ? 20_000 : 30_000;
     return reply({
       text: content.slice(0, limit),
       model: body.model || model,
-      usage: body.usage || null,
+      usage: body.usage || null, plan: reservation.data.plan,
     });
   } catch (error) {
     console.error(
