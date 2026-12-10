@@ -46,7 +46,6 @@ export const jobSchema = z
     sourceId: z.string().max(80).optional().default(""),
     publishedAt: z.string().max(40).optional().default(""),
     companyTrusted: z.boolean().optional().default(false),
-    startup: z.boolean().optional(),
     salaryCurrency: z.string().trim().min(1).max(8).optional().default("RUR"),
     salaryGross: z.boolean().optional().default(false),
     demo: z.boolean(),
