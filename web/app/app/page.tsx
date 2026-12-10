@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 import { readWorkspace, type WorkspaceSnapshot } from "@/lib/supabase/workspace";
+import { hasHhApplicationCredentials } from "@/lib/hh";
 import Workspace from "./workspace";
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -22,6 +23,7 @@ export default async function Page({
   return (
     <Workspace
       signedIn={!!user}
+      hhEnabled={!!user && hasHhApplicationCredentials()}
       initialSnapshot={initialSnapshot}
       initialDemo={params.demo === "1"}
       initialView={params.view}

@@ -113,11 +113,13 @@ function download(
 }
 export default function Workspace({
   signedIn,
+  hhEnabled,
   initialDemo = false,
   initialSnapshot,
   initialView,
 }: {
   signedIn: boolean;
+  hhEnabled: boolean;
   initialDemo?: boolean;
   initialSnapshot?: WorkspaceSnapshot;
   initialView?: string;
@@ -162,7 +164,7 @@ export default function Workspace({
   const autoSearched = useRef(false);
   const profileRole = profile?.role;
   useEffect(() => {
-    if (demo || product.loading || !profileRole || autoSearched.current) return;
+    if (!hhEnabled || demo || product.loading || !profileRole || autoSearched.current) return;
     autoSearched.current = true;
     const timer = window.setTimeout(() => {
       setQuery(profileRole);
@@ -171,7 +173,7 @@ export default function Workspace({
     return () => window.clearTimeout(timer);
     // searchJobs intentionally uses the latest loaded profile for the one-time initial search.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demo, product.loading, profileRole]);
+  }, [demo, hhEnabled, product.loading, profileRole]);
   async function persist(next: ProductState, message?: string) {
     if (writing.current || working || product.saving) return false;
     writing.current = true;
@@ -201,7 +203,7 @@ export default function Workspace({
     setNotes(a?.notes || "");
     setDate(a?.nextDate || "");
     setDirty(false);
-    if (j.source === "hh" && j.sourceId) void loadFullJob(j.sourceId, j.id);
+    if (hhEnabled && j.source === "hh" && j.sourceId) void loadFullJob(j.sourceId, j.id);
   }
   async function loadFullJob(sourceId: string, id: string) {
     setFullJobLoading(true);
@@ -228,7 +230,7 @@ export default function Workspace({
     }
   }
   async function searchJobs(text = query) {
-    if (!profile || demo) return;
+    if (!profile || demo || !hhEnabled) return;
     if (text.trim().length < 2) {
       setSearchError("Введите должность или ключевые слова.");
       return;
@@ -511,13 +513,15 @@ export default function Workspace({
             <h3>Ваш следующий шаг</h3>
             <p>
               {profile
-                ? "Обновите поиск — покажем свежие вакансии с hh.ru под ваши условия."
+                ? hhEnabled ? "Обновите поиск, чтобы увидеть свежие вакансии с hh.ru." : "Добавьте ссылку на вакансию, чтобы сохранить её в кабинете."
                 : "Заполните профиль, чтобы сравнивать вакансии с вашим опытом."}
             </p>
-            {profile ? (
+            {profile ? hhEnabled ? (
               <button onClick={() => void searchJobs(query || profile.role)}>
                 Найти вакансии <ArrowRight size={14} />
               </button>
+            ) : (
+              <button onClick={() => setAddOpen(true)}>Добавить по ссылке <ArrowRight size={14} /></button>
             ) : (
               <Link href="/onboarding">
                 Настроить профиль <ArrowRight size={14} />
@@ -629,7 +633,7 @@ export default function Workspace({
                       </p>
                     </div>
                     <div className="heading-actions">
-                      {!demo && (
+                      {!demo && hhEnabled && (
                         <button
                           className="btn primary"
                           disabled={!profile || searching}
@@ -660,7 +664,7 @@ export default function Workspace({
                       <small>
                         {demo
                           ? `${demoJobs.length} примеров`
-                          : `${remoteJobs.length} с hh.ru · ${state.jobs.length} сохранено`}
+                          : hhEnabled ? `${remoteJobs.length} с hh.ru · ${state.jobs.length} сохранено` : `${state.jobs.length} сохранено`}
                       </small>
                     </div>
                     <div>
@@ -719,7 +723,7 @@ export default function Workspace({
                         ))}
                       </SelectContent>
                     </Select>
-                    {!demo && (
+                    {!demo && hhEnabled && (
                       <button
                         className="btn primary search-submit"
                         type="submit"
@@ -744,7 +748,7 @@ export default function Workspace({
                     <div className="list-heading">
                       <TabsList variant="line">
                         <TabsTrigger value="all">Все вакансии</TabsTrigger>
-                        {!demo && <TabsTrigger value="hh">hh.ru</TabsTrigger>}
+                        {!demo && hhEnabled && <TabsTrigger value="hh">hh.ru</TabsTrigger>}
                         <TabsTrigger value="own">Добавленные</TabsTrigger>
                       </TabsList>
                       <label className="startup-filter">

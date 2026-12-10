@@ -163,6 +163,13 @@ export function normalizeHhVacancy(item: HhItem | HhVacancy): Job {
   });
 }
 
+export function hasHhApplicationCredentials() {
+  return Boolean(
+    process.env.HH_ACCESS_TOKEN?.trim() ||
+    (process.env.HH_CLIENT_ID?.trim() && process.env.HH_CLIENT_SECRET?.trim()),
+  );
+}
+
 async function requestApplicationToken() {
   const directToken = process.env.HH_ACCESS_TOKEN?.trim();
   if (directToken) return directToken;
