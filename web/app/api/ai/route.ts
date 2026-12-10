@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { aiAnalysisSchema, jobSchema, profileSchema } from "@/lib/product";
+import { renderVerifiedResume, resumeEvidence } from "@/lib/verified-resume";
 import { createClient, getCurrentUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ function taskPrompt(type: "analysis" | "letter" | "resume") {
   if (type === "letter") {
     return "Напиши персональное сопроводительное письмо на русском: 900–1600 знаков, без канцелярита и клише. Используй только факты профиля, ничего не выдумывай. Объясни релевантность опыта задачам вакансии. Не добавляй тему письма, Markdown и плейсхолдеры.";
   }
-  return "Адаптируй текст резюме под вакансию на русском. Сохрани все факты и достижения без выдумывания опыта, технологий, цифр или образования. Переставь акценты, добавь краткое резюме профиля и релевантные навыки. Верни только готовый текст без Markdown и комментариев.";
+  return "Выбери до 24 индексов наиболее релевантных фрагментов evidence. Индексы начинаются с нуля. Расположи их по убыванию релевантности вакансии. Верни JSON с полем priority. Не пиши текст резюме.";
 }
 
 export async function POST(request: Request) {
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
         .replace(/(?:\+\d|\d)[\d ()–-]{8,}\d/g, "[номер удалён]")
         .slice(0, 3_000),
     };
+    const evidence = type === "resume" ? resumeEvidence(candidate.resume) : [];
     const vacancy = {
       title: job.title,
       skills: job.skills,
@@ -113,7 +115,7 @@ export async function POST(request: Request) {
     const payload: Record<string, unknown> = {
       model,
       temperature: type === "analysis" ? 0.2 : 0.45,
-      max_tokens: type === "resume" ? 2200 : 1400,
+      max_tokens: type === "resume" ? 350 : 1400,
       user: createHash("sha256").update(user.id).digest("hex").slice(0, 32),
       messages: [
         {
@@ -123,7 +125,7 @@ export async function POST(request: Request) {
         },
         {
           role: "user",
-          content: `${taskPrompt(type)}\n\nДАННЫЕ:\n${JSON.stringify({ profile: candidate, job: vacancy })}`,
+          content: `${taskPrompt(type)}\n\nДАННЫЕ:\n${JSON.stringify(type === "resume" ? { evidence, job: vacancy } : { profile: candidate, job: vacancy })}`,
         },
       ],
     };
@@ -131,6 +133,22 @@ export async function POST(request: Request) {
       payload.response_format = {
         type: "json_schema",
         json_schema: analysisJsonSchema,
+      };
+    }
+
+    if (type === "resume") {
+      payload.response_format = {
+        type: "json_schema",
+        json_schema: {
+          name: "resume_evidence_ranking",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: { priority: { type: "array", items: { type: "integer" }, maxItems: 24 } },
+            required: ["priority"],
+            additionalProperties: false,
+          },
+        },
       };
     }
 
@@ -193,9 +211,18 @@ export async function POST(request: Request) {
       });
       return reply({ analysis, usage: body.usage || null, plan: reservation.data.plan });
     }
-    const limit = type === "letter" ? 20_000 : 30_000;
+    if (type === "resume") {
+      let ranking: unknown;
+      try { ranking = JSON.parse(content); } catch { ranking = undefined; }
+      return reply({
+        text: renderVerifiedResume(candidate, evidence, ranking),
+        model: body.model || model,
+        usage: body.usage || null,
+        plan: reservation.data.plan,
+      });
+    }
     return reply({
-      text: content.slice(0, limit),
+      text: content.slice(0, 20_000),
       model: body.model || model,
       usage: body.usage || null, plan: reservation.data.plan,
     });

@@ -14,8 +14,8 @@ export async function createClient(){
   });
 }
 
-export async function getCurrentUser(){
-  const supabase=await createClient();
+export async function getCurrentUser(client?: Awaited<ReturnType<typeof createClient>>){
+  const supabase=client ?? await createClient();
   const {data,error}=await supabase.auth.getClaims();
   if(error||!data?.claims?.sub)return null;
   return {id:String(data.claims.sub),email:typeof data.claims.email==='string'?data.claims.email:null,claims:data.claims};

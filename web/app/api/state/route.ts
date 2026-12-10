@@ -1,17 +1,20 @@
 import { createClient } from '@/lib/supabase/server';
-import { emptyState,stateSchema } from '@/lib/product';
+import { stateSchema } from '@/lib/product';
+import { readWorkspace } from '@/lib/supabase/workspace';
 export const dynamic='force-dynamic';
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
 
 export async function GET(){
   try{
+    const started=performance.now();
     const supabase=await createClient();
     const {data:claimsData,error:claimsError}=await supabase.auth.getClaims();
+    const authenticated=performance.now();
     const userId=claimsData?.claims?.sub;
     if(claimsError||!userId)return reply({error:'Войдите, чтобы открыть свой профиль.'},401);
-    const {data,error}=await supabase.from('workspaces').select('data,revision').eq('user_id',userId).maybeSingle();
-    if(error)throw error;
-    return reply({state:data?.data??emptyState,revision:data?.revision??0});
+    const response=reply(await readWorkspace(supabase,userId));
+    response.headers.set('Server-Timing', `session;dur=${(authenticated-started).toFixed(1)}, workspace;dur=${(performance.now()-authenticated).toFixed(1)}`);
+    return response;
   }catch(e){console.error('JobPilot state read failed',e);return reply({error:'Не удалось загрузить данные. Попробуйте ещё раз.'},503)}
 }
 

@@ -1,4 +1,6 @@
 "use client";
+
+import type { WorkspaceSnapshot } from "@/lib/supabase/workspace";
 import Link from "next/link";
 import { useEffect, useMemo, useState, useRef } from "react";
 import {
@@ -112,13 +114,15 @@ function download(
 export default function Workspace({
   signedIn,
   initialDemo = false,
+  initialSnapshot,
   initialView,
 }: {
   signedIn: boolean;
   initialDemo?: boolean;
+  initialSnapshot?: WorkspaceSnapshot;
   initialView?: string;
 }) {
-  const product = useProduct(signedIn);
+  const product = useProduct(signedIn, initialSnapshot);
   const [demo, setDemo] = useState(!signedIn || initialDemo),
     [demoState, setDemoState] = useState<ProductState>({
       ...emptyState,
@@ -130,6 +134,7 @@ export default function Workspace({
     [query, setQuery] = useState(""),
     [format, setFormat] = useState("Любой"),
     [source, setSource] = useState("all"),
+    [startupOnly, setStartupOnly] = useState(false),
     [selected, setSelected] = useState<Job | null>(null),
     [detailTab, setDetailTab] = useState("match"),
     [addOpen, setAddOpen] = useState(false),
@@ -379,6 +384,7 @@ export default function Workspace({
         source === "all" ||
         (source === "hh" ? j.source === "hh" : j.source !== "hh"),
     )
+    .filter((j) => !startupOnly || j.startup === true)
     .filter((j) => view !== "saved" || !!current(j))
     .sort((a, b) => score(profile, b) - score(profile, a));
   const agentState = useRef({ jobs, profile, openJob });
@@ -741,6 +747,10 @@ export default function Workspace({
                         {!demo && <TabsTrigger value="hh">hh.ru</TabsTrigger>}
                         <TabsTrigger value="own">Добавленные</TabsTrigger>
                       </TabsList>
+                      <label className="startup-filter">
+                        <input type="checkbox" checked={startupOnly} onChange={(event) => setStartupOnly(event.target.checked)} />
+                        Только стартапы
+                      </label>
                       <span>
                         {visible.length} в списке
                         {!demo && foundJobs > 0
@@ -771,6 +781,7 @@ export default function Workspace({
                                   : j.source === "hh"
                                     ? "hh.ru"
                                     : "Добавлено вручную"}
+                                {j.startup && <span className="startup-label"> · Стартап</span>}
                                 {j.companyTrusted && (
                                   <BadgeCheck
                                     size={13}
@@ -1663,6 +1674,7 @@ function AddJob({
 }) {
   const [title, setTitle] = useState(""),
     [company, setCompany] = useState(""),
+    [startup, setStartup] = useState(false),
     [city, setCity] = useState("Москва"),
     [min, setMin] = useState(""),
     [max, setMax] = useState(""),
@@ -1679,6 +1691,7 @@ function AddJob({
           id: crypto.randomUUID(),
           title,
           company,
+          startup,
           city,
           salaryMin: Number(min),
           salaryMax: Number(max),
@@ -1797,6 +1810,10 @@ function AddJob({
           maxLength={2048}
           placeholder="https://…"
         />
+      </label>
+      <label className="startup-filter">
+        <input type="checkbox" checked={startup} onChange={(event) => setStartup(event.target.checked)} />
+        Вакансия в команде стартапа
       </label>
       {error && (
         <p className="error-box" role="alert">

@@ -1,14 +1,16 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { emptyState, type ProductState } from "./product";
-export function useProduct(signedIn: boolean) {
-  const [state, setState] = useState<ProductState>(emptyState),
-    [loading, setLoading] = useState(signedIn),
+import type { WorkspaceSnapshot } from "./supabase/workspace";
+
+export function useProduct(signedIn: boolean, initial?: WorkspaceSnapshot) {
+  const [state, setState] = useState<ProductState>(initial?.state ?? emptyState),
+    [loading, setLoading] = useState(signedIn && !initial),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false);
-  const revision = useRef(0),
+  const revision = useRef(initial?.revision ?? 0),
     busy = useRef(false),
-    loaded = useRef(!signedIn);
+    loaded = useRef(!signedIn || !!initial);
   async function reload() {
     if (!signedIn) return;
     setLoading(true);
@@ -31,6 +33,7 @@ export function useProduct(signedIn: boolean) {
     }
   }
   useEffect(() => {
+    if (loaded.current) return;
     const timer = window.setTimeout(() => void reload(), 0);
     return () => window.clearTimeout(timer);
   }, [signedIn]);
