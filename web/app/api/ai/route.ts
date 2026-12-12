@@ -1,8 +1,10 @@
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { aiAnalysisSchema, jobSchema, profileSchema } from "@/lib/product";
 import { renderVerifiedResume, resumeEvidence } from "@/lib/verified-resume";
-import { createClient, getCurrentUser } from "@/lib/supabase/server";
+import { supabaseUrl } from "@/lib/supabase/config";
+import { getCurrentUser } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -100,8 +102,16 @@ export async function POST(request: Request) {
       skills: job.skills,
       description: job.description.slice(0, 3_000),
     };
-    const client = await createClient();
-    const { data: quota, error: quotaError } = await client.rpc("jobpilot_reserve_ai").single();
+    const quotaKey = process.env.SUPABASE_SECRET_KEY?.trim() ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (!quotaKey)
+      return reply({ error: "Не удалось проверить лимит генераций." }, 503);
+    const quotaClient = createSupabaseClient(supabaseUrl, quotaKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data: quota, error: quotaError } = await quotaClient
+      .rpc("jobpilot_reserve_ai", { account: user.id })
+      .single();
     const reservation = z.object({
       allowed: z.boolean(),
       plan: z.enum(["free", "pro"]),
